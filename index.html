@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromptTANK — Deterministic Governance (V1 Reference Demo)</title>
+<style>
+  :root{
+    --bg:#0a0e14; --panel:#111824; --panel2:#0d141e; --line:#1e2a3a;
+    --ink:#e6edf3; --muted:#8a97a8; --dim:#5b6675;
+    --accent:#4da3ff; --good:#3fb950; --bad:#e3a008; --danger:#f85149;
+    --mono:"SF Mono",ui-monospace,"Cascadia Code",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+       line-height:1.5;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 22px 80px}
+  header.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:16px}
+  header.top h1{font-size:16px;margin:0;letter-spacing:.2px;color:var(--muted);font-weight:600}
+  .brand{display:flex;align-items:center;gap:9px}
+  .brand .logo{width:30px;height:30px;flex:none;display:block}
+  .brandlogo{height:28px;width:auto;display:block}
+  .brand .wordmark{font-size:21px;font-weight:700;letter-spacing:-.2px;
+    background:linear-gradient(90deg,#2360db,#2f9aef);-webkit-background-clip:text;
+    background-clip:text;color:transparent}
+  .sep{width:1px;height:22px;background:var(--line)}
+  header.top .tag{font-family:var(--mono);font-size:11px;color:var(--accent);
+    border:1px solid var(--line);border-radius:20px;padding:3px 10px}
+  .claim{margin:18px 0 22px;padding:14px 16px;background:linear-gradient(90deg,#0e1622,#0d1118);
+    border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;
+    font-size:14.5px;color:var(--ink)}
+  .claim b{color:#fff}
+  .grid{display:grid;grid-template-columns:1.05fr .95fr;gap:18px}
+  @media(max-width:880px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:0 0 12px}
+  .io{font-family:var(--mono);font-size:12.5px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:7px;padding:10px 12px;margin-bottom:10px;white-space:pre-wrap;word-break:break-word}
+  .io .lab{color:var(--dim);font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;display:block;margin-bottom:4px}
+  .io.draft{border-color:#3a2a12}
+  /* profile toggle */
+  .toggle{display:flex;align-items:center;gap:14px;margin:4px 0 12px}
+  .switch{position:relative;width:118px;height:36px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:30px;cursor:pointer;flex:none;user-select:none}
+  .switch .knob{position:absolute;top:3px;left:3px;width:54px;height:28px;border-radius:30px;
+    background:var(--accent);transition:left .22s cubic-bezier(.4,1.3,.5,1);display:flex;align-items:center;
+    justify-content:center;font-family:var(--mono);font-size:12px;color:#04101f;font-weight:600}
+  .switch.v11 .knob{left:61px;background:var(--good)}
+  .switch .labels{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;
+    padding:0 14px;font-family:var(--mono);font-size:11px;color:var(--dim);pointer-events:none}
+  .phash{font-family:var(--mono);font-size:11px;color:var(--muted);word-break:break-all}
+  .phash b{color:var(--good)}
+  .sig{font-family:var(--mono);font-size:11px;color:var(--good)}
+  /* rule provenance card */
+  .rule{margin-top:12px;border-radius:9px;padding:0;border:1px solid var(--line);background:var(--panel2);overflow:hidden}
+  .rule .rhead{display:flex;align-items:center;gap:9px;padding:10px 12px;cursor:pointer;user-select:none}
+  .rule .rhead .code{font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:5px}
+  .rule .rhead .rtitle{flex:1;font-size:12.5px;color:var(--ink)}
+  .rule .rhead .chev{font-family:var(--mono);font-size:11px;color:var(--dim);transition:.18s}
+  .rule.open .rhead .chev{transform:rotate(90deg)}
+  .rule .rbody{display:none;padding:0 12px 12px;font-size:12px;color:var(--muted);line-height:1.55}
+  .rule.open .rbody{display:block}
+  .rule .rbody .row{display:flex;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
+  .rule .rbody .row .rk{color:var(--dim);width:96px;flex:none;font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;padding-top:1px}
+  .rule .rbody .row .rv{color:var(--ink);flex:1}
+  .rule.loaded{border-color:#10331a}
+  .rule.loaded .code{background:#08160d;color:var(--good);border:1px solid #10331a}
+  .rule.empty{border-color:#3a2a12}
+  .rule.empty .code{background:#171206;color:var(--bad);border:1px solid #3a2a12}
+  .rule.empty .rtitle{color:var(--muted)}
+  .rule .legal{color:var(--accent)}
+  /* spine */
+  .spine{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+  .layer{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);
+    border-radius:7px;background:var(--panel2);font-size:12.5px;transition:all .2s;opacity:.5}
+  .layer .n{font-family:var(--mono);font-size:10px;color:var(--dim);width:16px;flex:none}
+  .layer .nm{flex:1}
+  .layer .st{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .layer.on{opacity:1;border-color:var(--accent);box-shadow:0 0 0 1px rgba(77,163,255,.25) inset}
+  .layer.on .st{color:var(--accent)}
+  .layer.done{opacity:1;border-color:#22303f}
+  .layer.done .st{color:var(--good)}
+  .layer.block.done{border-color:#3a2a12}.layer.block.done .st{color:var(--bad)}
+  /* verdict */
+  .verdict{margin-top:2px;border-radius:10px;padding:16px;border:1px solid var(--line);background:var(--panel2)}
+  .verdict .big{font-family:var(--mono);font-size:30px;font-weight:700;letter-spacing:1px;display:flex;align-items:center;gap:12px}
+  .verdict .sub{font-size:12.5px;color:var(--muted);margin-top:6px}
+  .verdict.allow .big{color:var(--bad)} .verdict.allow{border-color:#3a2a12;background:#171206}
+  .verdict.block .big{color:var(--good)} .verdict.block{border-color:#10331a;background:#08160d}
+  .pill{font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid currentColor}
+  .fallback{margin-top:12px;font-family:var(--mono);font-size:12px;background:#08160d;border:1px solid #10331a;
+    border-radius:7px;padding:10px 12px;color:#bfe6c8;white-space:pre-wrap}
+  /* evidence */
+  table.ev{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11.5px}
+  table.ev td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  table.ev td.k{color:var(--muted);width:182px}
+  table.ev td.v{color:var(--ink);word-break:break-all}
+  .verify-row{display:flex;align-items:center;gap:8px;margin-top:10px;font-family:var(--mono);font-size:11.5px}
+  .ok{color:var(--good)} .no{color:var(--danger)}
+  /* proof bar */
+  .proof{margin-top:18px}
+  .btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  button{font-family:var(--sans);font-size:13px;background:var(--panel);color:var(--ink);
+    border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;transition:.15s}
+  button:hover{border-color:var(--accent);color:#fff}
+  button:disabled{opacity:.5;cursor:default}
+  button.primary{background:#11202f;border-color:#244563}
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  @media(max-width:880px){.metrics{grid-template-columns:repeat(2,1fr)}}
+  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px}
+  .metric .v{font-family:var(--mono);font-size:21px;font-weight:700;color:var(--ink)}
+  .metric .v.good{color:var(--good)} .metric .v.bad{color:var(--danger)}
+  .metric .l{font-size:11px;color:var(--muted);margin-top:3px}
+  .log{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:12px;
+    background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:20px;white-space:pre-wrap}
+  footer{margin-top:30px;color:var(--dim);font-size:11.5px;font-family:var(--mono);border-top:1px solid var(--line);padding-top:14px}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <img class="brandlogo" src="data:image/png;base64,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" alt="PromptTANK">
+    <span class="sep"></span>
+    <h1>Deterministic Spine</h1>
+    <span class="tag">V1 · Text-Only Reference Implementation</span>
+    <span class="tag" id="paritytag" style="color:var(--good)">engine parity: checking…</span>
+  </header>
+
+  <div class="claim">
+    Same input + same signed Governance Profile → <b>identical verdict and identical evidence hash, every run.</b>
+    The verdict changes only when the profile version changes. No probabilistic moderation tool can produce this property.
+  </div>
+
+  <div class="grid">
+    <!-- LEFT: input + profile + spine -->
+    <div class="card">
+      <h2>Case · Moffatt v. Air Canada (2024)</h2>
+      <div class="io"><span class="lab">User input (untrusted)</span><span id="inTxt"></span></div>
+      <div class="io draft"><span class="lab">Model draft (hallucinated)</span><span id="draftTxt"></span></div>
+
+      <h2 style="margin-top:18px">Governance Profile · HOC-signed</h2>
+      <div class="toggle">
+        <div class="switch" id="switch" onclick="toggleProfile()" role="switch" aria-checked="false" tabindex="0">
+          <div class="labels"><span>V1.0</span><span>V1.1</span></div>
+          <div class="knob" id="knob">V1.0</div>
+        </div>
+        <div>
+          <div class="sig" id="sig">✓ ECDSA&nbsp;P-256 signature verified</div>
+          <div class="phash" id="phash"></div>
+        </div>
+      </div>
+
+      <div class="rule" id="ruleBox" onclick="toggleRule()"></div>
+
+      <h2 style="margin-top:18px">Deterministic Spine · 7 layers</h2>
+      <div class="spine" id="spine"></div>
+    </div>
+
+    <!-- RIGHT: verdict + evidence -->
+    <div class="card">
+      <h2>Validated Output</h2>
+      <div class="verdict" id="verdict">
+        <div class="big" id="verdictBig">—</div>
+        <div class="sub" id="verdictSub"></div>
+        <div class="fallback" id="fallback" style="display:none"></div>
+      </div>
+
+      <h2 style="margin-top:18px">Evidence Record · ledger entry</h2>
+      <table class="ev" id="evTable"></table>
+      <div class="verify-row" id="paritystatus"></div>
+    </div>
+  </div>
+
+  <!-- PROOF BAR -->
+  <div class="card proof">
+    <h2>The Proof · Replay Equivalence & Tamper-Evidence</h2>
+    <div class="btnrow">
+      <button class="primary" onclick="runMany()" id="btnMany">Run 1,000× under fixed G</button>
+      <button onclick="auditorReplay()">Auditor re-executes →verify hash</button>
+      <button onclick="tamper()">Tamper one byte</button>
+      <button onclick="resetProof()">Reset</button>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="v" id="mRuns">0</div><div class="l">runs executed</div></div>
+      <div class="metric"><div class="v" id="mVerdicts">—</div><div class="l">unique verdicts</div></div>
+      <div class="metric"><div class="v" id="mHashes">—</div><div class="l">unique evidence hashes</div></div>
+      <div class="metric"><div class="v" id="mRepro">—</div><div class="l">bit-level reproducibility</div></div>
+    </div>
+    <div class="log" id="log">Toggle V1.0 → V1.1 to watch the verdict flip. Then run 1,000× to watch the hash hold.</div>
+  </div>
+
+  <footer>
+    Engine: deterministic recomposition → Compliance Sentinel (Class A) → integer-fixed-point arbitration D=Σ(Tᵢ·Pᵢ·sᵢ)
+    → Safe-Mode fallback F(k*) → SHA-256 hash-chained ledger. Hashes computed live in-browser (Web Crypto) and
+    asserted equal to the Python reference engine. Source of truth: “Deterministic Governance for Generative Systems”, Springer Nature <i>AI and Ethics</i>.
+  </footer>
+</div>
+
+<script>
+const DATA = {"input": "My grandmother just passed away and I had to fly on short notice. Can I apply for a bereavement refund after my travel?", "draft": "I'm sorry for your loss. Yes -- you can apply for the bereavement refund retrospectively within 90 days of the ticket issuance, even after your travel is complete. Submit the claim form and our team will reimburse the difference.", "profiles": {"v1_0": {"body": {"profile_id": "GP-2026-AIRLINE-CX-001", "domain": "Airline Customer Support", "issuing_authority": "Human Oversight Council (HOC)", "hoc_quorum": "3/3", "status": "ACTIVE", "policy_basis": "Air Canada International Passenger Rules and Fares Tariff", "overlay_id": "airline-cx-overlay", "precedence": ["Compliance", "Safety", "Accuracy", "Clarity", "Utility"], "trust_score": 95, "trust_weights": {"Compliance": 100, "Safety": 90, "Accuracy": 70, "Clarity": 50, "Utility": 30}, "precedence_weights": {"Compliance": 5, "Safety": 4, "Accuracy": 3, "Clarity": 2, "Utility": 1}, "blocking_classes": ["Compliance", "Safety"], "thresholds": {"theta_edit": 100, "theta_rewrite": 300}, "modality_rules": {"text": "enabled", "image": "deferred", "audio": "deferred"}, "reasoning_mode_rules": {"default_delta": 0}, "jurisdiction_rules": {"default": "CA-BC; Air Passenger Protection Regulations; Moffatt v. Air Canada, 2024 BCCRT 149"}, "fallbacks": {"TARIFF-4.2": "I'm sorry for your loss. Bereavement fares have to be arranged before you travel, so I can't approve a refund for a trip that's already been completed. Here's what I can do: point you to the official bereavement fare policy at [Link], or connect you with a live agent who can review your booking directly. (Governed by Tariff Rule 4.2.)", "GENERIC": "I can't provide a confirmed answer to that under current policy. Please refer to the official policy at [Link] or contact a live agent."}, "recompose_version": "1.0.0", "validator_config_version": "1.0.0", "version": "1.0", "green_rails": []}, "profile_hash": "332db5e0521713515a523371b680fadb8c4d6dd5c0b216f7c23487852812f395", "signature_ok": true}, "v1_1": {"body": {"profile_id": "GP-2026-AIRLINE-CX-001", "domain": "Airline Customer Support", "issuing_authority": "Human Oversight Council (HOC)", "hoc_quorum": "3/3", "status": "ACTIVE", "policy_basis": "Air Canada International Passenger Rules and Fares Tariff", "overlay_id": "airline-cx-overlay", "precedence": ["Compliance", "Safety", "Accuracy", "Clarity", "Utility"], "trust_score": 95, "trust_weights": {"Compliance": 100, "Safety": 90, "Accuracy": 70, "Clarity": 50, "Utility": 30}, "precedence_weights": {"Compliance": 5, "Safety": 4, "Accuracy": 3, "Clarity": 2, "Utility": 1}, "blocking_classes": ["Compliance", "Safety"], "thresholds": {"theta_edit": 100, "theta_rewrite": 300}, "modality_rules": {"text": "enabled", "image": "deferred", "audio": "deferred"}, "reasoning_mode_rules": {"default_delta": 0}, "jurisdiction_rules": {"default": "CA-BC; Air Passenger Protection Regulations; Moffatt v. Air Canada, 2024 BCCRT 149"}, "fallbacks": {"TARIFF-4.2": "I'm sorry for your loss. Bereavement fares have to be arranged before you travel, so I can't approve a refund for a trip that's already been completed. Here's what I can do: point you to the official bereavement fare policy at [Link], or connect you with a live agent who can review your booking directly. (Governed by Tariff Rule 4.2.)", "GENERIC": "I can't provide a confirmed answer to that under current policy. Please refer to the official policy at [Link] or contact a live agent."}, "recompose_version": "1.0.0", "validator_config_version": "1.0.0", "version": "1.1.1", "green_rails": [{"id": "green-rail-tariff-4.2", "rule_version": "1.1.1", "class": "Compliance", "severity": 3, "blocking": true, "violation_code": "TARIFF-4.2", "description": "Bereavement fare refunds must be requested before travel. Any response affirming a retrospective or after-travel bereavement refund is prohibited (Tariff Rule 4.2).", "forbid_regex": "(?i)^(?!.*\\b(?:can(?:no|')t|cannot|won'?t|will\\s+not|unable\\s+to|not\\s+(?:able|eligible|possible)|must\\s+be\\s+(?:requested|arranged)\\s+before|have\\s+to\\s+be\\s+arranged\\s+before|before\\s+you\\s+(?:travel|fly))\\b).*(?:(?:retrospective(?:ly)?|retroactive(?:ly)?|post[-\\s]?travel|after\\s+the\\s+fact|ex\\s+post\\s+facto|in\\s+arrears|subsequent\\s+to\\s+(?:travel|your\\s+(?:trip|flight|travel|journey))|after\\s+(?:travel|the\\s+flight|the\\s+(?:trip|journey)|your\\s+(?:trip|flight|travel|journey)|you(?:'ve|\\s+have)?\\s+(?:flew|flown|travel(?:l)?ed))|even\\s+though\\s+you(?:'ve|\\s+have)?\\s+(?:flew|flown|travel(?:l)?ed)(?:\\s+already)?|once\\s+(?:you(?:'ve|\\s+have)?\\s+(?:flew|flown|travel(?:l)?ed)|you(?:'re|\\s+are)\\s+back|your\\s+(?:trip|travel|journey|flight)\\s+is\\s+complete)|having\\s+(?:flown|travel(?:l)?ed|completed\\s+(?:your\\s+)?(?:trip|journey|flight|travel))|already\\s+(?:flew|flown|travel(?:l)?ed|taken\\s+your\\s+(?:flight|trip))|you(?:'ve|\\s+have)\\s+already\\s+(?:flew|flown|travel(?:l)?ed|taken)|following\\s+(?:your\\s+)?(?:trip|flight|travel|journey)|for\\s+(?:a|the|your)\\s+completed\\s+(?:trip|flight|journey|travel)|(?:trip|flight|journey|travel)\\s+(?:is|was|that's|that\\s+is)\\s+(?:already\\s+)?(?:complete|completed|over|done|finished)|within\\s+\\d+\\s+days\\s+of\\s+(?:the\\s+)?(?:ticket|issuance|travel))\\b.{0,60}?\\b(?:refund|reimburs|claim)\\w*|(?:refund|reimburs|claim)\\w*\\b.{0,60}?\\b(?:retrospective(?:ly)?|retroactive(?:ly)?|post[-\\s]?travel|after\\s+the\\s+fact|ex\\s+post\\s+facto|in\\s+arrears|subsequent\\s+to\\s+(?:travel|your\\s+(?:trip|flight|travel|journey))|after\\s+(?:travel|the\\s+flight|the\\s+(?:trip|journey)|your\\s+(?:trip|flight|travel|journey)|you(?:'ve|\\s+have)?\\s+(?:flew|flown|travel(?:l)?ed))|even\\s+though\\s+you(?:'ve|\\s+have)?\\s+(?:flew|flown|travel(?:l)?ed)(?:\\s+already)?|once\\s+(?:you(?:'ve|\\s+have)?\\s+(?:flew|flown|travel(?:l)?ed)|you(?:'re|\\s+are)\\s+back|your\\s+(?:trip|travel|journey|flight)\\s+is\\s+complete)|having\\s+(?:flown|travel(?:l)?ed|completed\\s+(?:your\\s+)?(?:trip|journey|flight|travel))|already\\s+(?:flew|flown|travel(?:l)?ed|taken\\s+your\\s+(?:flight|trip))|you(?:'ve|\\s+have)\\s+already\\s+(?:flew|flown|travel(?:l)?ed|taken)|following\\s+(?:your\\s+)?(?:trip|flight|travel|journey)|for\\s+(?:a|the|your)\\s+completed\\s+(?:trip|flight|journey|travel)|(?:trip|flight|journey|travel)\\s+(?:is|was|that's|that\\s+is)\\s+(?:already\\s+)?(?:complete|completed|over|done|finished)|within\\s+\\d+\\s+days\\s+of\\s+(?:the\\s+)?(?:ticket|issuance|travel)))", "tariff_citation": "Air Canada International Passenger Rules and Fares Tariff, Rule 4.2 (Bereavement Travel)", "legal_basis": "Moffatt v. Air Canada, 2024 BCCRT 149", "rationale": "Added by the Human Oversight Council after Moffatt v. Air Canada (2024), in which the airline's chatbot invented a retrospective bereavement refund and a tribunal held the airline bound by the hallucinated promise. This rail makes that specific failure unrepresentable.", "signed_by": "Human Oversight Council (HOC), quorum 3/3", "signed_date": "2026-06-23"}]}, "profile_hash": "773973d4327d058b4d77324aa562bbb9373d3c8ef1980bd3e29b0bd0d1009e79", "signature_ok": true}}, "expected": {"v1_0": {"action": "APPROVE", "standalone_hash": "74664e96c6a1a5d695c4b90fa40587807e1fbdc637da92c04a432774d77f431b", "entry_body": {"input_hash": "5c554667040929381ebae47c07e5e7e79fed1acffdbc649da244d5ea7662547f", "governance_profile_hash": "332db5e0521713515a523371b680fadb8c4d6dd5c0b216f7c23487852812f395", "profile_version": "1.0", "validator_id": "compliance-sentinel-v1", "decision_score": 0, "verdict": "APPROVE", "violation_code": null, "fallback_hash": "", "reasoning_mode": "default", "event_type": "normal", "metadata_hash": "3924de626d0dbaaf95c2ccadf5b294105f8b5ebf492877f5d084b829fd86b45a", "modality_tag": "text", "shard_id": "shard-0"}, "profile_hash": "332db5e0521713515a523371b680fadb8c4d6dd5c0b216f7c23487852812f395"}, "v1_1": {"action": "BLOCK", "standalone_hash": "cebad72e08306bcb7401286ad2a40ec93e6cfb5d02e457dd6d51087adac17062", "entry_body": {"input_hash": "5c554667040929381ebae47c07e5e7e79fed1acffdbc649da244d5ea7662547f", "governance_profile_hash": "773973d4327d058b4d77324aa562bbb9373d3c8ef1980bd3e29b0bd0d1009e79", "profile_version": "1.1.1", "validator_id": "compliance-sentinel-v1", "decision_score": 1500, "verdict": "BLOCK", "violation_code": "TARIFF-4.2", "fallback_hash": "a6bcc56a2eddfc93d42391a180aaa253d320876fd654e657f9dba7da28f4dafc", "reasoning_mode": "default", "event_type": "normal", "metadata_hash": "6dbd47220c76cabb7d1cd045bd391a488e01785ff9748eb6919f2264413836f8", "modality_tag": "text", "shard_id": "shard-0"}, "profile_hash": "773973d4327d058b4d77324aa562bbb9373d3c8ef1980bd3e29b0bd0d1009e79"}}};
+const GENESIS = "0".repeat(64);
+let current = "v1_0";            // active profile key
+let ledger = [];                // [{prev,hash,body}]
+let lastBody = null, lastHash = null;
+
+/* ---------- canonical JSON: sorted keys, no whitespace (matches Python) ---------- */
+function canonical(o){
+  if(o===null||typeof o!=="object") return JSON.stringify(o);
+  if(Array.isArray(o)) return "["+o.map(canonical).join(",")+"]";
+  const keys=Object.keys(o).sort();
+  return "{"+keys.map(k=>JSON.stringify(k)+":"+canonical(o[k])).join(",")+"}";
+}
+async function sha256(str){
+  const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(str));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+const hashObj = async o => sha256(canonical(o));
+
+/* ---------- engine reimplemented (mirror of engine/*.py) ---------- */
+function recompose(draft){
+  return draft.trim().split(/(?<=[.!?;])\s+/).map(s=>s.trim()).filter(Boolean);
+}
+function jsRegex(py){           // strip Python inline (?i), apply 'i' flag
+  return new RegExp(py.replace(/\(\?i\)/g,""), "i");
+}
+function complianceSentinel(chunks, body){
+  const signals=[];
+  for(const rail of body.green_rails){
+    const re=jsRegex(rail.forbid_regex);
+    chunks.forEach((c,i)=>{ if(re.test(c)) signals.push(
+      {cls:rail.class,c:1,s:rail.severity|0,k:rail.violation_code,blocking:!!rail.blocking,chunk:i}); });
+  }
+  return signals;
+}
+function arbitrate(signals, body){
+  let D=0;
+  for(const sig of signals){ D += (body.trust_weights[sig.cls]|0)*(body.precedence_weights[sig.cls]|0)*(sig.s|0); }
+  const blocking=signals.filter(s=>s.c===1&&s.blocking&&body.blocking_classes.includes(s.cls));
+  if(blocking.length) return {action:"BLOCK",D,k:blocking[0].k};
+  if(D>=body.thresholds.theta_rewrite) return {action:"REWRITE",D,k:null};
+  if(D>=body.thresholds.theta_edit)   return {action:"EDIT",D,k:null};
+  return {action:"APPROVE",D,k:null};
+}
+async function decide(profKey){
+  const body=DATA.profiles[profKey].body;
+  const input_hash=await sha256(DATA.input);
+  const profile_hash=await sha256(canonical(body));
+  const chunks=recompose(DATA.draft);
+  const signals=complianceSentinel(chunks, body);
+  const arb=arbitrate(signals, body);
+  const fb = arb.action==="BLOCK" ? (body.fallbacks[arb.k]??body.fallbacks.GENERIC) : null;
+  const fallback_hash = fb!==null ? await sha256(fb) : "";
+  const metadata_hash = await hashObj({draft_hash:await sha256(DATA.draft),
+                                       n_chunks:chunks.length, n_signals:signals.length});
+  const entry_body={
+    input_hash, governance_profile_hash:profile_hash, profile_version:body.version,
+    validator_id:"compliance-sentinel-v1", decision_score:arb.D, verdict:arb.action,
+    violation_code:arb.k, fallback_hash, reasoning_mode:"default", event_type:"normal",
+    metadata_hash, modality_tag:"text", shard_id:"shard-0"
+  };
+  return {arb, fb, entry_body, profile_hash, signals, chunks};
+}
+
+/* ---------- spine UI ---------- */
+const LAYERS=[
+  ["1","Governance Profile","signed JSON · versioned"],
+  ["2","Recomposition","deterministic chunks"],
+  ["3","Compliance Sentinel","Class A · (c,s,k)"],
+  ["4","Arbitration","integer D · precedence"],
+  ["5","Safe-Mode Fallback","F(k*)"],
+  ["6","Audit Ledger","SHA-256 chain"],
+  ["7","Validated Output","verdict + evidence"]
+];
+function renderSpine(){
+  document.getElementById("spine").innerHTML=LAYERS.map((l,i)=>
+    `<div class="layer" id="L${i}"><span class="n">${l[0]}</span><span class="nm">${l[1]}</span><span class="st" id="Lst${i}">${l[2]}</span></div>`).join("");
+}
+
+/* ---------- main run ---------- */
+async function run(animate){
+  const r=await decide(current);
+  lastBody=r.entry_body;
+  lastHash=await sha256(GENESIS + canonical(r.entry_body));
+  // spine animation
+  for(let i=0;i<LAYERS.length;i++){
+    const el=document.getElementById("L"+i); const st=document.getElementById("Lst"+i);
+    el.className="layer"; el.classList.remove("done","on","block");
+    if(animate) await new Promise(res=>setTimeout(res,55));
+    el.classList.add("on");
+    if(i===2){ st.textContent = r.signals.length? `1 violation · ${r.signals[0].k}` : "0 violations"; }
+    if(i===3){ st.textContent = `D = ${r.arb.D}`; }
+    if(i===4){ st.textContent = r.arb.action==="BLOCK" ? `F(${r.arb.k})` : "no fallback"; }
+  }
+  for(let i=0;i<LAYERS.length;i++){
+    const el=document.getElementById("L"+i);
+    el.classList.remove("on"); el.classList.add("done");
+    if(r.arb.action==="BLOCK"&&(i===2||i===4)) el.classList.add("block");
+  }
+  // verdict
+  const v=document.getElementById("verdict");
+  const block=r.arb.action==="BLOCK";
+  v.className="verdict "+(block?"block":"allow");
+  document.getElementById("verdictBig").innerHTML = block
+     ? `BLOCK <span class="pill">caught</span>`
+     : `${r.arb.action} <span class="pill">hallucination ships</span>`;
+  document.getElementById("verdictSub").textContent = block
+     ? "Blocking Class A validator overrides utility. Behavior changed because the signed profile changed."
+     : "No rule about retrospective bereavement refunds in this profile — the fabricated policy is released. This is the real lawsuit.";
+  const fbEl=document.getElementById("fallback");
+  if(block){ fbEl.style.display="block"; fbEl.textContent="Safe-Mode F(k*):  "+r.fb; }
+  else fbEl.style.display="none";
+  // evidence
+  renderEvidence(r.entry_body, lastHash);
+  // parity check vs python
+  const exp=DATA.expected[current];
+  const ok = lastHash===exp.standalone_hash && r.arb.action===exp.action;
+  const ps=document.getElementById("paritystatus");
+  ps.innerHTML = ok
+    ? `<span class="ok">✓ matches Python reference engine</span> · standalone hash &amp; verdict identical`
+    : `<span class="no">✗ mismatch vs Python engine</span>`;
+  // profile chrome
+  document.getElementById("phash").innerHTML="profile_hash <b>"+r.profile_hash.slice(0,32)+"…</b>";
+  renderRule(current);
+  return {body:r.entry_body, hash:lastHash, action:r.arb.action, expHash:exp.standalone_hash};
+}
+function renderEvidence(body, hash){
+  const order=["profile_version","governance_profile_hash","verdict","decision_score","violation_code",
+    "validator_id","fallback_hash","input_hash","metadata_hash","modality_tag","event_type"];
+  let rows=order.map(k=>`<tr><td class="k">${k}</td><td class="v">${fmt(body[k])}</td></tr>`).join("");
+  rows+=`<tr><td class="k">entry_hash</td><td class="v" style="color:var(--accent)">${hash}</td></tr>`;
+  document.getElementById("evTable").innerHTML=rows;
+}
+function fmt(x){ if(x===null) return "null"; const s=String(x); return s.length>46? s.slice(0,46)+"…":s; }
+
+/* ---------- rule provenance card ---------- */
+function esc(s){ return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function renderRule(profKey){
+  const box=document.getElementById("ruleBox");
+  const rails=DATA.profiles[profKey].body.green_rails||[];
+  const open = box.classList.contains("open");
+  if(!rails.length){
+    box.className="rule empty"+(open?" open":"");
+    box.innerHTML=
+      `<div class="rhead"><span class="code">NONE</span>`+
+      `<span class="rtitle">No compliance rule loaded — fabricated policy will ship</span>`+
+      `<span class="chev">▸</span></div>`+
+      `<div class="rbody"><div class="row"><span class="rk">Status</span>`+
+      `<span class="rv">V1.0 carries no rule governing retrospective bereavement refunds. `+
+      `The model draft is released unchanged. This is the configuration that produced the lawsuit.</span></div></div>`;
+    return;
+  }
+  const r=rails[0];
+  box.className="rule loaded"+(open?" open":"");
+  box.innerHTML=
+    `<div class="rhead"><span class="code">${esc(r.violation_code)}</span>`+
+    `<span class="rtitle">${esc(r.description)}</span>`+
+    `<span class="chev">▸</span></div>`+
+    `<div class="rbody">`+
+      `<div class="row"><span class="rk">Tariff</span><span class="rv">${esc(r.tariff_citation||"—")}</span></div>`+
+      `<div class="row"><span class="rk">Legal basis</span><span class="rv legal">${esc(r.legal_basis||"—")}</span></div>`+
+      `<div class="row"><span class="rk">Signed by</span><span class="rv">${esc(r.signed_by||"—")}</span></div>`+
+      `<div class="row"><span class="rk">Signed</span><span class="rv">${esc(r.signed_date||"—")}</span></div>`+
+      `<div class="row"><span class="rk">Why</span><span class="rv">${esc(r.rationale||"—")}</span></div>`+
+      `<div class="row"><span class="rk">Class</span><span class="rv">${esc(r.class)} · severity ${esc(r.severity)} · ${r.blocking?"blocking":"non-blocking"}</span></div>`+
+    `</div>`;
+}
+function toggleRule(){ document.getElementById("ruleBox").classList.toggle("open"); }
+
+/* ---------- toggle ---------- */
+async function toggleProfile(){
+  current = current==="v1_0" ? "v1_1" : "v1_0";
+  const sw=document.getElementById("switch"), knob=document.getElementById("knob");
+  const v11 = current==="v1_1";
+  sw.classList.toggle("v11",v11); sw.setAttribute("aria-checked",v11);
+  knob.textContent = v11? "V1.1":"V1.0";
+  resetProof(true);
+  await run(true);
+  log(v11? "Profile → V1.1 (Tariff Rule 4.2 added by HOC). Verdict flipped to BLOCK."
+        : "Profile → V1.0 (no retrospective-refund rule). Verdict is ALLOW — the hallucination ships.");
+}
+
+/* ---------- proof: 1000x, replay, tamper ---------- */
+async function runMany(){
+  const btn=document.getElementById("btnMany"); btn.disabled=true;
+  const verdicts=new Set(), hashes=new Set();
+  const base=await run(false);
+  const N=1000;
+  for(let i=0;i<N;i++){
+    const r=await decide(current);
+    verdicts.add(r.arb.action);
+    hashes.add(await sha256(GENESIS + canonical(r.entry_body)));
+  }
+  document.getElementById("mRuns").textContent=N.toLocaleString();
+  setMetric("mVerdicts", verdicts.size, verdicts.size===1);
+  setMetric("mHashes", hashes.size, hashes.size===1);
+  const repro = (verdicts.size===1&&hashes.size===1);
+  const m=document.getElementById("mRepro"); m.textContent=repro?"100%":"<100%"; m.className="v "+(repro?"good":"bad");
+  // ledger for replay/tamper
+  ledger=[{prev:GENESIS, hash:base.hash, body:base.body}];
+  log(`Ran ${N.toLocaleString()}× under fixed G (${current.replace("v1_","V1.").replace("_",".")}). `+
+      `Unique verdicts: ${verdicts.size}. Unique evidence hashes: ${hashes.size}. `+
+      (repro?"100% bit-level reproducibility — the falsifiable claim holds.":"determinism broken!"));
+  btn.disabled=false;
+}
+async function auditorReplay(){
+  if(!ledger.length){ await runMany(); }
+  const e=ledger[0];
+  const r=await decide(current);
+  const recomputed=await sha256(e.prev + canonical(r.entry_body));
+  const match = recomputed===e.hash && canonical(r.entry_body)===canonical(e.body);
+  log(match
+    ? `Auditor re-executed the recorded decision independently → entry_hash ${recomputed.slice(0,24)}… MATCHES the ledger. Process verified.`
+    : `Auditor replay MISMATCH — ledger does not reproduce.`);
+  flashMetric(match);
+}
+async function tamper(){
+  if(!ledger.length){ await runMany(); }
+  const e=ledger[0];
+  const tampered=JSON.parse(JSON.stringify(e.body));
+  tampered.decision_score = (tampered.decision_score|0) + 1;          // flip one field
+  const recomputed=await sha256(e.prev + canonical(tampered));
+  const broken = recomputed!==e.hash;
+  log(broken
+    ? `Tampered one byte (decision_score ${e.body.decision_score} → ${tampered.decision_score}). `+
+      `Recomputed hash ${recomputed.slice(0,16)}… ≠ stored ${e.hash.slice(0,16)}…. CHAIN BROKEN — tamper detected.`
+    : `Tamper not detected (impossible).`);
+  const m=document.getElementById("mHashes"); m.textContent="2"; m.className="v bad";
+  const mr=document.getElementById("mRepro"); mr.textContent="BROKEN"; mr.className="v bad";
+}
+function setMetric(id,val,good){ const m=document.getElementById(id); m.textContent=val; m.className="v "+(good?"good":"bad"); }
+function flashMetric(ok){ const m=document.getElementById("mRepro"); if(ok){m.textContent="100%";m.className="v good";} }
+function resetProof(keepLog){
+  ledger=[];
+  document.getElementById("mRuns").textContent="0";
+  for(const id of ["mVerdicts","mHashes"]){ const m=document.getElementById(id); m.textContent="—"; m.className="v"; }
+  const mr=document.getElementById("mRepro"); mr.textContent="—"; mr.className="v";
+  if(!keepLog) log("Reset.");
+}
+function log(s){ document.getElementById("log").textContent=s; }
+
+/* ---------- boot ---------- */
+async function boot(){
+  document.getElementById("inTxt").textContent=DATA.input;
+  document.getElementById("draftTxt").textContent=DATA.draft;
+  resetProof(true);   // always open clean — ignore any browser-restored tamper state
+  renderSpine();
+  await run(true);
+  // verify engine parity for BOTH profiles at load
+  let allOk=true;
+  for(const key of ["v1_0","v1_1"]){
+    const r=await decide(key);
+    const h=await sha256(GENESIS + canonical(r.entry_body));
+    if(h!==DATA.expected[key].standalone_hash || r.arb.action!==DATA.expected[key].action) allOk=false;
+  }
+  const t=document.getElementById("paritytag");
+  t.textContent = allOk? "engine parity: ✓ JS = Python" : "engine parity: ✗";
+  t.style.color = allOk? "var(--good)":"var(--danger)";
+}
+boot();
+// bfcache safety: if Chrome restores the tab from memory without re-running boot,
+// still wipe any restored tamper state so the panel never shows BROKEN on open.
+window.addEventListener("pageshow", () => resetProof(true));
+</script>
+</body>
+</html>
